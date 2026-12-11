@@ -10,14 +10,14 @@ The Ghostmind development system, packaged as one Claude Code plugin at the repo
 
 Products are **AI-operable by default**: each ships a remote MCP plus a Claude plugin whose skill teaches the app, so the user can operate it through Claude.
 
-New apps replicate **reference apps** (portal for how an app is packaged and run; format, tags and potion for app code) rather than a rigid template. The `run` CLI and `meta.json` are being retired. Only `run herdr` and `run routine` remain live, and the rest print deprecation warnings.
+New apps replicate **reference apps** (portal for how an app is packaged and run; format, tags and potion for app code) rather than a rigid template. The `run` CLI and `meta.json` are being retired. Only `run workspace` and `run routine` remain live, and the rest print deprecation warnings.
 
 ## Skills
 
 | Skill | For |
 |---|---|
 | `system` | Overview, rules, naming, building blocks and reference apps. Load first |
-| `kickoff` | Starting a project from a description: folder, `meta.json` files, herdr tabs (Claude first), then the workspace opened and the brief handed to a Claude session there (`/system:kickoff`) |
+| `kickoff` | Starting a project from a description: folder, `meta.json` files, workspace tabs (Claude first), then the workspace opened and the brief handed to a Claude session there (`/system:kickoff`) |
 | `new-app` | Scaffolding a project or service (web, remote MCP, worker, tunnel, non-web): Kubernetes manifests, Skaffold, the image |
 | `secrets` | `.env.schema`, the Vault layout, adding secrets, debugging variables |
 | `deploy` | Deploying to the cluster through GitHub Actions; the non-default Compose host flow, server hardening, debug sessions |

@@ -33,6 +33,18 @@ for p in "$ROOT"/* "$ROOT"/.[!.]*; do
 done
 [ ${#SERVICES[@]} -eq 0 ] && is_service "$ROOT" && SERVICES=("$ROOT")   # a single-service folder passed directly
 
+# ---------- git: the folder is clean when work stops (system rule 14) ----------
+if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  N=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+  [ "$N" -gt 0 ] && say WARN git "$ROOT" "$N uncommitted file(s): when work stops on a machine everything is committed and pushed, unfinished work too (WIP: in the message). Fine while a session is working here"
+  if git -C "$ROOT" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+    A=$(git -C "$ROOT" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
+    [ "$A" -gt 0 ] && say WARN git "$ROOT" "$A commit(s) not pushed: the other machine cannot pull them"
+  elif [ -n "$(git -C "$ROOT" remote 2>/dev/null)" ]; then
+    say WARN git "$ROOT" "branch $(git -C "$ROOT" branch --show-current) has no upstream: push it (git push -u origin <branch>)"
+  fi
+fi
+
 # ---------- .gitignore ----------
 GI="$ROOT/.gitignore"
 if [ -f "$GI" ]; then
@@ -75,7 +87,7 @@ for S in "${SERVICES[@]}"; do
     has '"run (custom|vault|docker|terraform|tmux|meta|action)' "$M" && say FAIL routine "$M" "routine calls a deprecated run command (run custom/vault/docker/terraform/tmux…): use scripts/*.sh"
     has '--cible|--env=/run/secrets' "$M" && say FAIL routine "$M" "legacy env injection (--cible / --env): use varlock"
     has '"bash -c ' "$M" && say WARN routine "$M" "run routine has no shell: 'bash -c \"…\"' breaks; move it into scripts/*.sh"
-    if has '"herdr"' "$M" && ! has '"prefix"\s*:\s*false' "$M"; then say WARN herdr "$M" "herdr tabs without \"prefix\": false get app-prefixed names (mcp-mcp)"; fi
+    if has '"(rex|herdr)"[[:space:]]*:' "$M" && ! has '"prefix"\s*:\s*false' "$M"; then say WARN workspace "$M" "workspace tabs without \"prefix\": false get app-prefixed names (mcp-mcp)"; fi
     if [ -f "$S/docker/compose.dev.yaml" ] && has 'VAULT_TOKEN' "$S/docker/compose.dev.yaml" && has '"dev"\s*:\s*"varlock run -- ' "$M"; then
       say FAIL routine "$M" "dev passes VAULT_TOKEN to the container but the routine lacks --include-internal: the container gets it empty"
     fi
@@ -164,7 +176,7 @@ for S in "${SERVICES[@]}"; do
       DI="$S/.dockerignore"; [ -f "$SK" ] && has 'context:\s*\.\.' "$SK" && DI="$ROOT/.dockerignore"
       # only an image that installs dependencies needs one (not cloudflared or Hasura)
       [ ! -f "$S/app/package.json" ] || { [ -f "$DI" ] && has 'node_modules' "$DI"; } || say FAIL docker "$S" "no .dockerignore excluding node_modules/.next/dist (at the repo root for an app that builds from it): the Mac's node_modules would hide the image's own"
-      [ -f "$M" ] && ! has '"dev"\s*:\s*"skaffold dev' "$M" && say WARN routine "$M" "the dev routine of a Kubernetes app is \"skaffold dev\""
+      [ -f "$M" ] && ! has '"dev"\s*:\s*"(skaffold dev|bash (\.\./)?scripts/skaffold\.sh dev)' "$M" && say WARN routine "$M" "the dev routine of a Kubernetes app is \"skaffold dev\" (or the project's scripts/skaffold.sh dev)"
       ls "$K"/*.dev.yaml | while read -r dm; do
         grep -Eq '^kind:\s*(Namespace|PersistentVolumeClaim)' "$dm" && say WARN k8s "$dm" "shared things (namespace, volumes) belong in a pre-deploy hook, not in one app's dev manifest"
       done
@@ -226,17 +238,19 @@ for S in "${SERVICES[@]}"; do
   fi
 done
 
-# ---------- herdr: Claude is never a routine, the mobile tab ----------
+# ---------- workspace: Rex only, Claude is never a routine, the mobile tab ----------
 # run routine starts Claude without a terminal: it falls into --print mode and exits
 for M in "$ROOT/meta.json" $(printf '%s/meta.json\n' "${SERVICES[@]}"); do
   [ -f "$M" ] || continue
+  has '"herdr"[[:space:]]*:' "$M" && say WARN workspace "$M" "\"herdr\" key: Rex is the multiplexer now. Rename the key to \"rex\" (same shape); when both exist, keep \"rex\""
+  has '"run (herdr|rex) ' "$M" && say WARN workspace "$M" "routine names a multiplexer (run herdr … / run rex …): write run workspace …"
   jq -e '(.routines // {} | to_entries | any(.value | test("^claude( |$)"))) or ([.. | objects | select(.routine? == "claude")] | length > 0)' "$M" >/dev/null 2>&1 && \
-    say WARN herdr "$M" "Claude is a routine: run routine starts it without a terminal and it exits in --print mode. Remove the claude routine and the pane's \"routine\": \"claude\"; the person starts Claude by hand"
+    say WARN workspace "$M" "Claude is a routine: run routine starts it without a terminal and it exits in --print mode. Remove the claude routine and the pane's \"routine\": \"claude\"; the person starts Claude by hand"
 done
 for S in "${SERVICES[@]}"; do
   M="$S/meta.json"; [ -f "$M" ] || continue
   jq -e '[.. | objects | select(.panes? | type == "array") | .panes as $p | ($p | map(.routine? // "") | index("mobile_local_device")) | select(. != null and . > 0)] | length > 0' "$M" >/dev/null 2>&1 && \
-    say WARN herdr "$M" "the pane running mobile_local_device is not the tab's main pane: list it first, the server and the shell beside it (new-app non-web.md)"
+    say WARN workspace "$M" "the pane running mobile_local_device is not the tab's main pane: list it first, the server and the shell beside it (new-app non-web.md)"
 done
 
 # ---------- iOS: Metro on a port of the project's own ----------

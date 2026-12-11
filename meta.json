@@ -3,11 +3,11 @@
   "name": "system",
   "type": "project",
   "routines": {
-    "init_herdr": "run herdr init system",
-    "attach_herdr": "run herdr attach system",
-    "terminate_herdr": "run herdr terminate system"
+    "workspace_init": "run workspace init system",
+    "workspace_attach": "run workspace attach system",
+    "workspace_terminate": "run workspace terminate system"
   },
-  "herdr": {
+  "rex": {
     "workspaces": [
       {
         "label": "system",

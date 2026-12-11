@@ -15,7 +15,7 @@ Most apps run on Kubernetes in both environments: the k3s cluster on Hetzner in 
   k8s/     <app>.yaml  <app>.dev.yaml      prod and dev manifests
   skaffold.yaml                dev: build, deploy to the dev cluster, sync, logs
   .dockerignore                node_modules, .next, dist (required, see below)
-  meta.json                    routines dev, dev_keep, delete (and start), herdr tab
+  meta.json                    routines dev, dev_keep, delete (and start), workspace tab
 ```
 
 The dev pre-deploy hook (`k8s/dev-setup.sh` at the project root, shared by the apps; or inline in `skaffold.yaml` when only the namespace is needed) is described below. There is no `compose.*.yaml` and no AppRole login for a Kubernetes app.
@@ -148,13 +148,25 @@ Images are built with `push: false`: an image exists only on the Docker daemon t
 
 **When the person switches, it must be seen to have worked.** `kubectl config use-context` answers `error: open ~/.kube/config.lock: file exists` when a `kubectl` that died left its lock behind, and the context stays where it was: every dev routine after that goes to the wrong cluster while the command line looks right. Read `kubectl config current-context` after switching. A lock that is empty and older than any running `kubectl` is removed by hand (`ls -la ~/.kube/config.lock`, then `rm`). This is how a project was deployed twice, once on the laptop's own cluster where its database could not start (block, 2026-10-13).
 
-**A dev routine refuses the wrong cluster by asking it, not by its name.** `k8s/dev-setup.sh` runs before every deploy: for a product with a database or sign-in, it stops when the cluster has no shared Postgres (`kubectl -n db get service db-postgres`), before it makes the namespace. No file names a cluster, and nothing lands on a laptop by mistake. Reference: `/Volumes/Projects/block/k8s/dev-setup.sh`.
+**A dev routine refuses the wrong cluster by asking it, not by its name.** `k8s/dev-setup.sh` runs before every deploy: for a product with a database or sign-in, it stops when the cluster has no shared Postgres (`kubectl -n db get service db-postgres`), before it makes the namespace. No file names a cluster, and nothing lands on a laptop by mistake. References: `/Volumes/Projects/block/k8s/dev-setup.sh`, `/Volumes/Projects/potion/k8s/dev-setup.sh`.
 
 **Which cluster.** The shared dev services run on one cluster, the dev cluster: the users service and the shared Postgres. A product that signs people in or has a database therefore runs its dev there. Which machine that is, and the names of its contexts, are the person's own: no skill, no script and no file names them, and a dev routine checks it by asking the cluster (above). On a cluster without those services their names do not resolve, and the app fails at its first sign-in or query, not at start. Do not get around it with a Tailscale address in the project's own Vault path: the schema would then differ from every other product's.
 
 **Do not `git stash` (or switch branch and back) in a repo whose `skaffold dev` is running.** It sees the files go back, then forward, and can build while they are back: its cache then holds the new files' hash against an image made from the old ones, and every later change answers `Found Locally` with that old image (the pod keeps the old `.env.schema`, so a new variable never arrives). To get out without restarting anything: change the content of a file the image depends on, then `touch` the app's `.env.schema`. To compare with the last commit, use `git worktree` or `git show`.
 
 **Do not change the cluster under a running `skaffold dev`.** It reads `skaffold.yaml` again on every change and keeps the Docker daemon it started with: removing a `kubeContext` (or switching the kube context) while it runs sends the next deploy to the other cluster with an image that only the first machine has, and the pod fails with `can't be pulled`. Stop it, change, start it again; then delete the namespace it left on the wrong cluster (`bash k8s/remove.sh` on that context).
+
+**One project on two machines.** The dev cluster is on one always-on machine. A laptop holds the source and runs `skaffold dev` against that cluster through its Docker context (the socket forward below). What follows was established with potion (2026-12-10):
+
+- **Dev stays up without the laptop.** The dev URLs go through the tunnel on the cluster, so dev answers from anywhere, a phone included, while the laptop is closed. Nothing can change the pods then: no `skaffold dev` is watching.
+- **To keep working while away, the project is also cloned on the always-on machine, at the same path** (`/Volumes/Projects/<project>`), and a Claude session runs there. `run projects` shows it as a second row with that machine in MACHINE (a Rex host: `rex hosts`).
+- **Git is the only thing that moves code between the machines.** Never copy or sync a project folder (no `rsync`, no shared or cloud-synced folder): the two trees would differ from what git says, and the watchers of one would build the other's half-written files.
+- **One machine at a time runs `skaffold dev` for a project.** Both deploy into the same namespace of the same cluster, and each replaces the other's pods with an image built from its own tree. Before starting a dev routine, look at the project's other row in `run projects --json --panes`: a pane running it there means it is stopped there first.
+- **Leaving a machine:** commit and push everything (`system` rule 14), then close the workspace (`run workspace terminate <project>`). The pods stay when the panes ran `dev_keep` (`--cleanup=false`); plain `dev` removes them on the way out.
+- **Arriving:** `git pull` first, then open the workspace. Pull before the watchers start, never under them: `skaffold dev` can build while the files are halfway, the same trap as `git stash` above.
+- **What still needs the laptop:** anything with a native build, signing or a plugged-in device (an iOS build, a Mac app, loading a Chrome extension). Web, backends, the MCP and the JavaScript side of an Expo app can be done from the other machine.
+- **A small fix that needs no running app** can be done by a cloud Claude session on the GitHub repo, with no machine at all. It cannot reach the dev cluster, so it proves nothing there.
+- **Not proven yet:** starting a project's dev from the cluster's own machine, where the kube context is the local one and not a tailnet address. `potion/scripts/skaffold.sh` is written for it (a cluster on this machine takes this machine's Docker), but it has not been run there. Say so before relying on it.
 
 **A throwaway container from a host script** (OpenTofu, a CLI image) runs on the current Docker engine too, which may be another machine: `docker run -v "$PWD/infra:/infra"` then mounts that machine's folder, which is empty, and Terraform answers `Error: No configuration files`. Send the files in on stdin and run every step in the same container: `tar -C infra -cf - . | docker run --rm -i --entrypoint sh <image> -c 'mkdir /w && cd /w && tar -xf - && tofu init … && tofu "$@"' tofu "$@"`. Reference: `/Volumes/Projects/format/bucket/scripts/tofu.sh`.
 
@@ -188,7 +200,7 @@ ingress:
   - service: http_status:404
 ```
 
-- **Both environments, from the first day.** `config/ingress.dev.yaml` and `ingress.prod.yaml`, `k8s/tunnel.dev.yaml` and `tunnel.yaml`, a `skaffold.yaml` and the `dev` routines like any app, and a herdr tab. The dev tunnel's credentials volume (`tunnel-creds`) is made by `k8s/dev-setup.sh`. A tunnel written for prod only fails `comply`.
+- **Both environments, from the first day.** `config/ingress.dev.yaml` and `ingress.prod.yaml`, `k8s/tunnel.dev.yaml` and `tunnel.yaml`, a `skaffold.yaml` and the `dev` routines like any app, and a workspace tab. The dev tunnel's credentials volume (`tunnel-creds`) is made by `k8s/dev-setup.sh`. A tunnel written for prod only fails `comply`.
 - **Prod:** two replicas on different servers (two connectors), running the existing tunnel from **its own credentials JSON** in Vault (`ghostmind/project/<project>/tunnel/prod#TUNNEL_CREDENTIALS`), written to a RAM `emptyDir`. That credential can only run this one tunnel: no account certificate in prod, and no DNS rights.
 - **Dev:** the `ghostmind.app` account certificate (`ghostmind/global/cloudflare#CLOUDFLARED_GHOSTMIND_APP`) creates the dev tunnel and routes DNS; its credentials JSON lives on a volume kept across runs.
 - **Do not ask for a new hostname before the tunnel has made it.** A resolver that is asked first keeps the answer "no such name" for as long as the zone says (30 minutes on these zones), and the home router is one: the site is up, `curl` and the browser say it is not. Check with a public resolver (`dig +short <host> @1.1.1.1`, `curl --doh-url https://1.1.1.1/dns-query …`) and wait; flushing the Mac's cache changes nothing.
