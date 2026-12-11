@@ -180,7 +180,7 @@ export TAILSCALE_IP=$(tailscale ip -4)        # only if the Mac reaches this por
     "dev_keep": "skaffold dev --no-prune --cleanup=false",
     "delete": "skaffold delete"
   },
-  "herdr": { "workspaces": [ { "label": "<project>", "tabs": [ {
+  "rex": { "workspaces": [ { "label": "<project>", "tabs": [ {
     "label": "<app>", "prefix": false, "layout": "compact",
     "compact": { "type": "vertical", "panes": [
       { "name": "dev", "description": "dev server with hot reload (run routine dev), long-running" },
@@ -191,7 +191,7 @@ export TAILSCALE_IP=$(tailscale ip -4)        # only if the Mac reaches this por
 
 There is no `prod` routine: prod deploys through CI only (kubernetes.md says what each routine does). A Compose app has instead `"dev": "varlock run --include-internal -- bash scripts/dev.sh"` and `"prod": "bash scripts/prod.sh"`.
 
-`"prefix": false` keeps tab names to one word. Without it, `run herdr` prefixes a sub-app's tabs with the app name, so `mcp` becomes `mcp-mcp`.
+`"prefix": false` keeps tab names to one word. Without it, `run workspace` prefixes a sub-app's tabs with the app name, so `mcp` becomes `mcp-mcp`.
 
 ## .gitignore (project root)
 

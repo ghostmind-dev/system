@@ -73,7 +73,7 @@ credential. If a step seems to need one of those, something above was skipped.
   first publish, and chooses its store name. Say so; do not pretend it is done.
 - **Routines, the same names in every project:** `module_local_prebuild`, `mobile_local` (simulator),
   `mobile_local_device` (the plugged-in phone), `mobile_signing`, `mobile_publish`, `mobile_submit`, `mobile_archive`
-  and `test`. Every one runs through `varlock run --`. The herdr pane that runs the device build is in the `mobile` profile
+  and `test`. Every one runs through `varlock run --`. The pane that runs the device build is in the `mobile` profile
   and is the **main pane of the tab**: the first one listed (in `main-side`, the large one on the left), with the
   companion server, when there is one, and the `execution-shell` beside it. Its log is the one watched.
 - **A switch that changes what varlock reads goes in the routine, not in a second varlock.** The signing key is
